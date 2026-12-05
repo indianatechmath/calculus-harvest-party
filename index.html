@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Calculus Arcade</title>
+  <link rel="stylesheet" href="game.css">
+</head>
+<body data-screen="home">
+  <header class="topbar">
+    <div class="brand"><span class="logo">∂</span> Calculus Arcade</div>
+    <div class="top-right">
+      <span class="pill score-pill" id="top-score" title="Points this round">0 pts</span>
+      <button id="sound" class="icon-btn" type="button" aria-pressed="true" title="Sound">🔊</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============ HOME ============ -->
+    <section id="screen-home" class="screen">
+      <div class="hero">
+        <h1>Answer right, unlock a game!</h1>
+        <p>Every correct answer unlocks a <b>10-second</b> mini-game. Score as many points as you can.</p>
+      </div>
+
+      <div class="player-bar">
+        <span>Playing as <b id="player-name">?</b></span>
+        <button id="change-player" class="link-btn" type="button">Change player</button>
+      </div>
+
+      <div class="home-grid">
+      <div class="panel">
+        <h2><span class="num">1</span> Topic</h2>
+        <div class="seg" data-group="mode" role="radiogroup" aria-label="Topic">
+          <button type="button" data-val="deriv">Derivatives</button>
+          <button type="button" data-val="anti">Antiderivatives</button>
+        </div>
+
+        <h2><span class="num">2</span> Level</h2>
+        <div class="levels" id="levels" role="radiogroup" aria-label="Level"></div>
+
+        <h2><span class="num">3</span> Mini-game</h2>
+        <div class="themes" data-group="theme" role="radiogroup" aria-label="Mini-game">
+          <button type="button" data-val="fish" class="theme-card fish">
+            <span class="t-icon">🎣</span>
+            <b>River Fishing</b>
+            <span>Click fish as they swim past to hook them. Big and golden fish score more. Avoid pufferfish and old boots!</span>
+          </button>
+          <button type="button" data-val="fruit" class="theme-card fruit">
+            <span class="t-icon">🛒</span>
+            <b>Fruit Cart</b>
+            <span>Move your cart ◀ ▶ to catch falling fruit. Tasty fruit scores double. Watch out for hot chilies!</span>
+          </button>
+        </div>
+
+        <h2><span class="num">4</span> Questions per round</h2>
+        <div class="seg small" data-group="len" role="radiogroup" aria-label="Questions per round">
+          <button type="button" data-val="5">5</button>
+          <button type="button" data-val="10">10</button>
+          <button type="button" data-val="20">20</button>
+        </div>
+
+        <div class="start-row">
+          <button id="start" class="big-btn" type="button">Start ▶</button>
+          <p id="best" class="muted"></p>
+        </div>
+      </div>
+
+      <aside class="panel board-panel">
+        <h2>🏆 Top 10</h2>
+        <div class="seg small" id="board-tabs" role="tablist" aria-label="Leaderboard round length">
+          <button type="button" data-len="5">5 Qs</button>
+          <button type="button" data-len="10">10 Qs</button>
+          <button type="button" data-len="20">20 Qs</button>
+        </div>
+        <ol class="board" id="board"></ol>
+        <p class="muted board-note" id="board-note"></p>
+      </aside>
+      </div>
+    </section>
+
+    <!-- ============ QUIZ ============ -->
+    <section id="screen-quiz" class="screen" hidden>
+      <div class="hud">
+        <button id="quit" class="link-btn" type="button">← Home</button>
+        <span id="hud-mode" class="hud-mode"></span>
+        <span id="hud-count" class="hud-count"></span>
+        <button id="hud-theme" class="pill-btn" type="button" title="Switch mini-game"></button>
+      </div>
+      <div class="bar"><i id="bar"></i></div>
+
+      <div class="card q-card">
+        <div class="q-head">
+          <span class="q-topic" id="q-topic"></span>
+          <span class="tries" id="tries"><i>♥</i><i>♥</i><i>♥</i></span>
+        </div>
+        <div class="q-prompt" id="q-prompt"></div>
+        <div class="q-expr" id="q-expr"></div>
+      </div>
+
+      <div class="options" id="options"></div>
+      <div class="feedback" id="feedback" aria-live="polite"></div>
+
+      <div class="actions">
+        <button id="play" class="big-btn play" type="button" hidden></button>
+        <button id="next" class="big-btn" type="button" hidden>Next →</button>
+      </div>
+
+      <div class="card solution" id="solution" hidden>
+        <h3>Solution</h3>
+        <ol id="steps"></ol>
+      </div>
+    </section>
+
+    <!-- ============ MINI-GAME ============ -->
+    <section id="screen-game" class="screen" hidden>
+      <div class="game-hud">
+        <span id="g-title" class="g-title"></span>
+        <span class="g-time"><span>Time</span><b id="g-time">10.0</b></span>
+        <span class="g-pts"><span>Points</span><b id="g-pts">0</b></span>
+      </div>
+      <div class="stage">
+        <canvas id="canvas" width="960" height="540"></canvas>
+        <div class="overlay" id="overlay"></div>
+      </div>
+      <div class="pad" id="pad" hidden>
+        <button type="button" data-dir="-1" aria-label="Move left">◀</button>
+        <button type="button" data-dir="1" aria-label="Move right">▶</button>
+      </div>
+      <p class="muted center" id="g-help"></p>
+    </section>
+
+    <!-- ============ SUMMARY ============ -->
+    <section id="screen-summary" class="screen" hidden>
+      <div class="card summary">
+        <div class="trophy" id="sum-icon">🏆</div>
+        <h1 id="sum-title">Round complete!</h1>
+        <div class="sum-score"><b id="sum-score">0</b> points</div>
+        <div class="stats" id="stats"></div>
+        <p id="sum-best" class="muted"></p>
+        <p id="sum-save" class="save-status"></p>
+        <ol class="board" id="sum-board"></ol>
+        <div class="actions">
+          <button id="again" class="big-btn" type="button">Play again</button>
+          <button class="big-btn ghost" type="button" data-go="home">Home</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ PLAYER ID DIALOG ============ -->
+  <div class="modal" id="player-modal" hidden>
+    <form class="ov-box" id="player-form" autocomplete="off">
+      <h2>👋 Who's playing?</h2>
+      <p>Type your name or player ID. It is shown on the leaderboard.</p>
+      <input id="player-input" class="text-input" maxlength="20" placeholder="e.g. Tommy_5B" aria-label="Player name or ID" required>
+      <p class="muted small-note" id="player-error"></p>
+      <button class="big-btn" type="submit">Let's go ▶</button>
+    </form>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="leaderboard.js"></script>
+  <script src="problems.js"></script>
+  <script src="minigames.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
