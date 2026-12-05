@@ -27,6 +27,7 @@
   function load() { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; } }
   function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch (e) { /* ignore */ } }
   const saved = Object.assign({ mode: 'deriv', level: 1, theme: 'fish', len: 10, muted: false, best: {} }, load());
+  if (saved.player && window.Leaderboard.isBadName(saved.player)) saved.player = ''; // a name saved before the filter existed
   SFX.setMuted(saved.muted);
 
   /* ---------- state ---------- */
@@ -59,6 +60,7 @@
     e.preventDefault();
     const name = LB.cleanName($('#player-input').value);
     if (!name) { $('#player-error').textContent = 'Please type a name or player ID (letters or numbers).'; return; }
+    if (LB.isBadName(name)) { $('#player-error').textContent = "That name isn't allowed. Please choose a different one."; return; }
     saved.player = name; save();
     $('#player-modal').hidden = true;
     syncHome(); SFX.blip();
