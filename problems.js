@@ -1,14 +1,14 @@
 /*
  * PIXEL QUARRY — question bank
  * ---------------------------------------------------------------
- * 800 questions: Derivatives L1–L4 and Antiderivatives L1–L4, 100 each.
+ * 1600 questions: Derivatives L1–L4 and Antiderivatives L1–L4, 200 each.
  *
  * Every expression is built as a small expression tree, so the exact same
  * object is both RENDERED (to HTML) and EVALUATED (to numbers). That lets
  * the generator — and tests.js — verify every answer key numerically.
  *
  * The bank is built from templates with a fixed random seed, so the same
- * 800 questions are produced every time (on every computer, offline).
+ * 1600 questions are produced every time (on every computer, offline).
  */
 (function (root) {
   'use strict';
@@ -1111,10 +1111,13 @@
     };
   }
 
-  function buildLevel(mode, level, templates, seed) {
+  const PER_LEVEL = 200; // questions per level (the first 100 are the original set)
+  // `earlier` holds prompt|expr of questions already used by lower levels of the same mode,
+  // so a question never appears in two levels.
+  function buildLevel(mode, level, templates, seed, earlier) {
     const r = makeRng(seed), out = [], keys = new Set(), dead = new Set();
     let i = 0;
-    while (out.length < 100) {
+    while (out.length < PER_LEVEL) {
       if (dead.size === templates.length) throw new Error(`Ran out of unique questions for ${mode} L${level}`);
       const ti = i++ % templates.length;
       if (dead.has(ti)) continue;
@@ -1124,7 +1127,7 @@
         if (!spec) continue;
         const p = finalize(mode, spec);
         const key = spec.key ? ti + ':' + spec.key : p.expr;
-        if (keys.has(key) || keys.has(p.expr)) continue;
+        if (keys.has(key) || keys.has(p.expr) || earlier.has(p.prompt + '|' + p.expr)) continue;
         keys.add(key); keys.add(p.expr);
         out.push(p); ok = true;
       }
@@ -1173,8 +1176,11 @@
   const TEMPLATES = { deriv: [D1, D2, D3, D4], anti: [A1, A2, A3, A4] };
   const problems = { deriv: {}, anti: {} };
   ['deriv', 'anti'].forEach((mode, mi) => {
+    const earlier = new Set();
     TEMPLATES[mode].forEach((tpls, li) => {
-      problems[mode][li + 1] = buildLevel(mode, li + 1, tpls, 20250 + mi * 1000 + (li + 1) * 7919);
+      const list = buildLevel(mode, li + 1, tpls, 20250 + mi * 1000 + (li + 1) * 7919, earlier);
+      list.forEach(p => earlier.add(p.prompt + '|' + p.expr));
+      problems[mode][li + 1] = list;
     });
   });
 

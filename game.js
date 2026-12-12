@@ -1,4 +1,4 @@
-/* CALCULUS ARCADE — quiz flow: answer a question correctly to unlock a 10-second mini-game */
+/* CALCULUS ARCADE — quiz flow: answer a question correctly to unlock a mini-game */
 (function () {
   'use strict';
 
@@ -28,10 +28,26 @@
   function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch (e) { /* ignore */ } }
   const saved = Object.assign({ mode: 'deriv', level: 1, theme: 'fish', len: 10, muted: false, best: {} }, load());
   if (saved.player && window.Leaderboard.isBadName(saved.player)) saved.player = ''; // a name saved before the filter existed
+  const CHOICES = MG.THEMES.concat('random', 'none'); // the 5 games, "random", then "no game"
+  if (!CHOICES.includes(saved.theme)) saved.theme = 'fish';
+  const RANDOM_INFO = { icon: '🎲', title: 'Random game', verb: 'Play' };
+  const NONE_INFO = { icon: '📝', title: 'No game (questions only)' };
+  const choiceInfo = t => t === 'random' ? RANDOM_INFO : t === 'none' ? NONE_INFO : MG.info[t];
+  // "No game": each correct answer scores points straight away instead of unlocking a game
+  const ANSWER_PTS = [0, 200, 150, 100]; // by the try it was answered on
+  const noGame = () => saved.theme === 'none';
+  const ANSWER_HELP = `Each correct answer scores ${ANSWER_PTS[1]} points on the first try, ${ANSWER_PTS[2]} on the second, ${ANSWER_PTS[3]} on the third.`;
+  const unlockText = () => MG.info[S.gameTheme].unlock;
+  // with "random", every question gets its own game (never the same one twice in a row)
+  function pickGame() {
+    if (saved.theme === 'none') return; // keeps the last game (a game already unlocked stays playable)
+    if (saved.theme !== 'random') { S.gameTheme = saved.theme; return; }
+    S.gameTheme = pick(MG.THEMES.filter(t => t !== S.lastGame));
+  }
   SFX.setMuted(saved.muted);
 
   /* ---------- state ---------- */
-  const S = { queue: [], idx: 0, tries: 0, done: false, solved: false, opts: [], score: 0, correct: 0, firstTry: 0, games: 0, game: null };
+  const S = { gameTheme: 'fish', lastGame: '', qNoGame: false, queue: [], idx: 0, tries: 0, done: false, solved: false, opts: [], score: 0, correct: 0, firstTry: 0, games: 0, game: null };
 
   function show(id) {
     if (id !== 'game' && S.game) { S.game.destroy(); S.game = null; }
@@ -162,17 +178,18 @@
   }
 
   function syncThemeBtn() {
-    const info = MG.info[saved.theme];
-    $('#hud-theme').textContent = `${info.icon} ${info.title}`;
-    $('#hud-theme').title = 'Mini-game for correct answers (click to switch)';
-    document.body.dataset.theme = saved.theme;
-    const play = $('#play');
-    play.textContent = `${info.icon} ${info.verb}! (${GAME_SECONDS} s)`;
+    const pickInfo = choiceInfo(saved.theme), info = MG.info[S.gameTheme];
+    $('#hud-theme').textContent = saved.theme === 'random' ? `🎲 Random: ${info.icon} ${info.title}` : `${pickInfo.icon} ${pickInfo.title}`;
+    $('#hud-theme').title = noGame() ? 'Questions only (click to switch)' : 'Mini-game for correct answers (click to switch)';
+    document.body.dataset.theme = S.gameTheme;
+    $('#play').textContent = `${info.icon} ${info.verb}! (${info.badge})`;
   }
 
   function renderQuestion() {
     const p = S.queue[S.idx];
     S.tries = 0; S.done = false; S.solved = false;
+    S.qNoGame = noGame();
+    pickGame(); syncThemeBtn();
     $('#hud-count').textContent = `Question ${S.idx + 1} of ${S.queue.length}`;
     $('#bar').style.width = `${(S.idx / S.queue.length) * 100}%`;
     $('#q-topic').textContent = p.topic;
@@ -195,7 +212,7 @@
     });
     const fb = $('#feedback');
     fb.className = 'feedback';
-    fb.innerHTML = `<small>Answer correctly to unlock ${MG.info[saved.theme].title}! (keys 1–5 work too)</small>`;
+    fb.innerHTML = S.qNoGame ? `<small>${ANSWER_HELP} (keys 1–5 work too)</small>` : `<small>Answer correctly to unlock ${MG.info[S.gameTheme].title}! (keys 1–5 work too)</small>`;
     $('#solution').hidden = true;
     $('#next').hidden = true;
     $('#play').hidden = true;
@@ -217,7 +234,11 @@
       S.correct++;
       if (S.tries === 1) S.firstTry++;
       fb.className = 'feedback good';
-      fb.innerHTML = `${pick(CHEERS)} <small>You unlocked ${GAME_SECONDS} seconds of ${MG.info[saved.theme].title}!</small>`;
+      if (S.qNoGame) {
+        const pts = ANSWER_PTS[S.tries];
+        setScore(S.score + pts);
+        fb.innerHTML = `${pick(CHEERS)} <small>+${pts} points!</small>`;
+      } else fb.innerHTML = `${pick(CHEERS)} <small>You unlocked ${unlockText()}!</small>`;
       SFX.correct();
       finish();
     } else {
@@ -226,7 +247,7 @@
       updateTries();
       if (S.tries >= MAX_TRIES) {
         fb.className = 'feedback over';
-        fb.innerHTML = "Out of tries. Let's look at the solution. <small>No mini-game this time. Get the next one!</small>";
+        fb.innerHTML = `Out of tries. Let's look at the solution. <small>${S.qNoGame ? 'No points' : 'No mini-game'} this time. Get the next one!</small>`;
         SFX.out();
         finish();
       } else {
@@ -249,8 +270,8 @@
     const p = S.queue[S.idx];
     $('#steps').innerHTML = p.steps.map(s => `<li>${s}</li>`).join('');
     $('#solution').hidden = false;
-    const btn = S.solved ? $('#play') : $('#next');
-    if (!S.solved) btn.textContent = S.idx + 1 < S.queue.length ? 'Next →' : 'See results →';
+    const btn = S.solved && !S.qNoGame ? $('#play') : $('#next');
+    if (btn.id === 'next') btn.textContent = S.idx + 1 < S.queue.length ? 'Next →' : 'See results →';
     btn.hidden = false;
     btn.focus({ preventScroll: true });
   }
@@ -262,11 +283,14 @@
 
   /* ---------- mini-game ---------- */
   function openGame() {
-    const theme = saved.theme;
+    const theme = S.gameTheme;
     const info = MG.info[theme];
+    const timed = info.timed !== false;
+    S.lastGame = theme;
     show('game');
     $('#g-title').textContent = `${info.icon} ${info.title}`;
-    $('#g-time').textContent = GAME_SECONDS.toFixed(1);
+    $('#g-time-label').textContent = timed ? 'Time' : 'Pumpkins';
+    $('#g-time').textContent = timed ? GAME_SECONDS.toFixed(1) : '3';
     $('.g-time').classList.remove('low');
     $('#g-pts').textContent = '0';
     $('#g-help').textContent = info.help;
@@ -274,21 +298,25 @@
 
     S.game = MG.create(theme, $('#canvas'), {
       seconds: GAME_SECONDS,
-      onUpdate(time, pts) {
-        $('#g-time').textContent = time.toFixed(1);
-        $('.g-time').classList.toggle('low', time <= 3 && time > 0);
+      stage: S.idx, // pumpkin slingshot: question 1 = easiest level, question 5 = hardest
+      onUpdate(time, pts, state, hud) {
+        if (hud) $('#g-time').textContent = hud.value;
+        else {
+          $('#g-time').textContent = time.toFixed(1);
+          $('.g-time').classList.toggle('low', time <= 3 && time > 0);
+        }
         $('#g-pts').textContent = pts;
       },
       onEnd(pts, log) { setTimeout(() => showResult(pts, log), 600); },
     });
 
     const legend = MG.legend(theme).map(l => `<div class="lg">${l.img ? `<img src="${l.img}" alt="">` : `<span class="emo">${l.emoji}</span>`}
-      <div><b class="${l.pts < 0 ? 'neg' : l.tasty ? 'x2' : 'pos'}">${l.pts > 0 ? '+' : ''}${l.pts}</b>${l.name}</div></div>`).join('');
+      <div>${l.pts === undefined ? `<b class="tag">${l.label}</b>` : `<b class="${l.pts < 0 ? 'neg' : l.tasty ? 'x2' : 'pos'}">${l.pts > 0 ? '+' : ''}${l.pts}</b>`}${l.name}</div></div>`).join('');
     overlay(`<div class="ov-box">
         <h2>${info.icon} ${info.title}</h2>
         <p>${info.goal}</p>
         <div class="legend">${legend}</div>
-        <button class="big-btn play" id="go" type="button">Start! (${GAME_SECONDS} s)</button>
+        <button class="big-btn play" id="go" type="button">Start! (${info.badge})</button>
       </div>`);
     $('#go').addEventListener('click', () => { overlay(null); S.game.start(); });
     $('#go').focus({ preventScroll: true });
@@ -298,10 +326,10 @@
     if (!S.game) return;
     S.games++;
     const newScore = Math.max(0, S.score + pts);
-    const items = Object.values(log).map(e => `<span>${e.count}× ${e.name}</span>`).join('') || '<span>Nothing caught. Next time!</span>';
+    const items = Object.values(log).map(e => `<span>${e.count}× ${e.name}</span>`).join('') || '<span>Nothing this time. Next time!</span>';
     const last = S.idx + 1 >= S.queue.length;
     overlay(`<div class="ov-box">
-        <h2>Time's up!</h2>
+        <h2>${MG.info[S.gameTheme].endTitle || "Time's up!"}</h2>
         <div class="ov-score ${pts < 0 ? 'neg' : 'pos'}">${pts > 0 ? '+' : ''}${pts}</div>
         <div class="catch-list">${items}</div>
         <button class="big-btn" id="cont" type="button">${last ? 'See results →' : 'Next question →'}</button>
@@ -373,12 +401,13 @@
   const goHome = () => { syncHome(); show('home'); loadBoard(boardLen || saved.len); };
   $('#quit').addEventListener('click', goHome);
   $('#next').addEventListener('click', () => { if (S.done) next(); });
-  $('#play').addEventListener('click', () => { if (S.done && S.solved) openGame(); });
-  $('#hud-theme').addEventListener('click', () => {
-    saved.theme = saved.theme === 'fish' ? 'fruit' : 'fish';
-    save(); syncThemeBtn(); SFX.blip();
-    if (!S.done) $('#feedback').innerHTML = `<small>Answer correctly to unlock ${MG.info[saved.theme].title}!</small>`;
-    else if (S.solved) $('#feedback').innerHTML = `${pick(CHEERS)} <small>You unlocked ${GAME_SECONDS} seconds of ${MG.info[saved.theme].title}!</small>`;
+  $('#play').addEventListener('click', () => { if (S.done && S.solved && !S.qNoGame) openGame(); });
+  $('#hud-theme').addEventListener('click', () => { // cycle through the 5 games, "random" and "no game"
+    saved.theme = CHOICES[(CHOICES.indexOf(saved.theme) + 1) % CHOICES.length];
+    if (!S.done) S.qNoGame = noGame(); // an answered question keeps what it already gave
+    save(); pickGame(); syncThemeBtn(); SFX.blip();
+    if (!S.done) $('#feedback').innerHTML = S.qNoGame ? `<small>${ANSWER_HELP}</small>` : `<small>Answer correctly to unlock ${MG.info[S.gameTheme].title}!</small>`;
+    else if (S.solved && !S.qNoGame) $('#feedback').innerHTML = `${pick(CHEERS)} <small>You unlocked ${unlockText()}!</small>`;
   });
   document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', goHome));
 
@@ -388,7 +417,8 @@
   });
 
   syncHome();
-  document.body.dataset.theme = saved.theme;
+  pickGame();
+  document.body.dataset.theme = S.gameTheme;
   show('home');
   loadBoard(saved.len);
   if (!saved.player) askPlayer();
